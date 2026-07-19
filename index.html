@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<title>RRG 相對輪動圖｜VTI · DBC · BND</title>
+<style>
+  :root{
+    --bg:#0a0e14; --panel:#10151d; --border:#1e2732; --text:#c9d1d9; --dim:#6b7684;
+    --green:#26d07c; --red:#f0555a; --yellow:#e0b341; --blue:#4aa8ff;
+    --vti:#4aa8ff; --dbc:#e0b341; --bnd:#b98cf0;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; background:var(--bg); color:var(--text);
+    font-family:'SF Mono','Consolas','Menlo',monospace;
+    padding:24px 16px 60px;
+  }
+  .wrap{max-width:1120px;margin:0 auto;}
+  h1{ font-size:20px; font-weight:600; letter-spacing:.5px; margin:0 0 4px; color:#eef2f6; }
+  .sub{color:var(--dim); font-size:12.5px; margin-bottom:20px; line-height:1.6;}
+  .sub b{color:var(--text);}
+  .layout{display:flex; gap:20px; flex-wrap:wrap;}
+  .chart-panel{ flex:1 1 620px; background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:16px; }
+  .side-panel{flex:1 1 300px; display:flex; flex-direction:column; gap:12px; min-width:260px;}
+  .card{ background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:14px 16px; }
+  .card h3{margin:0 0 10px; font-size:12px; letter-spacing:1px; text-transform:uppercase; color:var(--dim); font-weight:600; display:flex; justify-content:space-between; align-items:center;}
+  .legend{display:flex; gap:16px; flex-wrap:wrap; margin-top:12px; padding-top:12px; border-top:1px solid var(--border);}
+  .legend-item{display:flex; align-items:center; gap:6px; font-size:12px;}
+  .dot{width:10px; height:10px; border-radius:50%; display:inline-block; flex-shrink:0;}
+  .asset-row{ padding:9px 0; border-bottom:1px solid var(--border); font-size:13px; }
+  .asset-row:last-child{border-bottom:none;}
+  .asset-name{display:flex; align-items:center; gap:8px; font-weight:600;}
+  .badge{ font-size:10.5px; padding:2px 8px; border-radius:20px; font-weight:600; letter-spacing:.3px; }
+  .badge.leading{background:rgba(38,208,124,.15); color:var(--green);}
+  .badge.weakening{background:rgba(224,179,65,.15); color:var(--yellow);}
+  .badge.lagging{background:rgba(240,85,90,.15); color:var(--red);}
+  .badge.improving{background:rgba(74,168,255,.15); color:var(--blue);}
+  .metric-row{display:flex; justify-content:space-between; font-size:11.5px; color:var(--dim); margin-top:2px;}
+  .metric-row span:last-child{color:var(--text); font-variant-numeric:tabular-nums;}
+  .quad-desc{font-size:11.5px; color:var(--dim); line-height:1.7;}
+  .quad-desc b{color:var(--text);}
+  footer{ max-width:1120px; margin:20px auto 0; color:var(--dim); font-size:11px; line-height:1.7; border-top:1px solid var(--border); padding-top:14px; }
+  svg text{font-family:'SF Mono','Consolas','Menlo',monospace;}
+  .axis-label{fill:var(--dim); font-size:11px;}
+  .tick-label{fill:var(--dim); font-size:10px;}
+  .quad-label{fill:var(--dim); font-size:11px; letter-spacing:1px; font-weight:600;}
+
+  textarea{
+    width:100%; background:#0d1219; color:var(--text); border:1px solid var(--border);
+    border-radius:6px; padding:8px 10px; font-family:inherit; font-size:11.5px;
+    resize:vertical; min-height:76px; line-height:1.5;
+  }
+  textarea::placeholder{color:#3f4a58;}
+  .btn-row{display:flex; gap:8px; margin-top:8px;}
+  button{
+    font-family:inherit; font-size:11.5px; font-weight:600; cursor:pointer;
+    border-radius:6px; padding:7px 12px; border:1px solid var(--border);
+    background:#161d27; color:var(--text); transition:background .15s;
+  }
+  button:hover{background:#1c2530;}
+  button.primary{background:#1c3a5e; border-color:#2a5788; color:#bfe0ff;}
+  button.primary:hover{background:#234770;}
+  button.ghost{color:var(--dim);}
+  .hint{font-size:10.5px; color:var(--dim); line-height:1.6; margin-top:6px;}
+  .status-msg{font-size:11px; margin-top:8px; min-height:14px;}
+  .status-msg.ok{color:var(--green);}
+  .status-msg.err{color:var(--red);}
+  .pill-small{font-size:10px; color:var(--dim); font-weight:400; text-transform:none; letter-spacing:0;}
+  .playbar{ display:flex; align-items:center; gap:10px; margin-bottom:10px; }
+  .playbar select{
+    font-family:inherit; font-size:11px; background:#161d27; color:var(--text);
+    border:1px solid var(--border); border-radius:6px; padding:6px 8px;
+  }
+  .frame-date{ font-size:11.5px; color:var(--dim); min-width:88px; text-align:right; font-variant-numeric:tabular-nums; }
+  input[type=range]{ accent-color:#4aa8ff; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>RRG 相對輪動圖 — VTI · DBC · BND</h1>
+  <div class="sub">
+    比較基準：三檔資產等權重合成指數（Composite Benchmark）　·　資料頻率：日線　·　平滑窗口：10 日<br>
+    最新資料日：<b id="lastDateLabel"></b>　·　尾跡點數：<b id="pointCountLabel"></b>　·　基礎資料共 <b id="rawCountLabel"></b> 筆（含手動新增）
+  </div>
+
+  <div class="layout">
+    <div class="chart-panel">
+      <div class="playbar" id="playbar">
+        <button class="primary" id="playBtn">▶ 播放軌跡動畫</button>
+        <input type="range" id="scrubber" min="0" max="0" value="0" step="1" style="flex:1;">
+        <select id="speedSelect">
+          <option value="700">慢速</option>
+          <option value="400" selected>中速</option>
+          <option value="180">快速</option>
+        </select>
+        <select id="displayCountSelect">
+          <option value="20">近 20 筆</option>
+          <option value="40">近 40 筆</option>
+          <option value="60" selected>近 60 筆</option>
+          <option value="120">近 120 筆</option>
+          <option value="250">近 250 筆</option>
+          <option value="all">全部</option>
+        </select>
+        <span class="frame-date" id="frameDateLabel">—</span>
+      </div>
+      <svg id="rrgSvg" viewBox="0 0 640 640" width="100%" style="display:block;"></svg>
+      <div class="legend" id="legend"></div>
+    </div>
+
+    <div class="side-panel">
+      <div class="card">
+        <h3>目前象限位置</h3>
+        <div id="statusList"></div>
+      </div>
+
+      <div class="card">
+        <h3>從 Google Sheet 更新 <span class="pill-small">自動</span></h3>
+        <div class="hint" style="margin-top:0;">會嘗試連到你的 Apps Script 網址抓最新收盤價並自動重算。若瀏覽器沙盒擋掉跨網域請求，請改用下方手動貼上。</div>
+        <div class="btn-row">
+          <button class="primary" id="sheetBtn">🔄 從 Google Sheet 更新</button>
+        </div>
+        <div class="status-msg" id="sheetMsg"></div>
+      </div>
+
+      <div class="card">
+        <h3>更新到最新收盤日 <span class="pill-small">手動貼上</span></h3>
+        <textarea id="updateInput" placeholder="每行一筆，格式：&#10;2026-07-13,369.78,?,72.9&#10;2026-07-14,371.16,?,73.0&#10;&#10;沒有的欄位可留 ? 或空白（會跳過該資產當天的點）"></textarea>
+        <div class="btn-row">
+          <button class="primary" id="applyBtn">＋ 新增並更新圖表</button>
+          <button class="ghost" id="clearBtn">清除手動新增資料</button>
+        </div>
+        <div class="hint">
+          資料來源建議：stockanalysis.com/etf/{ticker}/history/ 或你的 Google Sheets GOOGLEFINANCE 即時報價。<br>
+          此圖為靜態檔案，瀏覽器沙盒無法直接連外抓即時報價 —— 貼上新收盤價後會即時重算並存在本機（下次打開此檔案仍會保留）。
+        </div>
+        <div class="status-msg" id="statusMsg"></div>
+      </div>
+
+      <div class="card">
+        <h3>象限說明</h3>
+        <div class="quad-desc">
+          <b style="color:var(--green)">領先 Leading</b>：RS-Ratio ＞100 且 RS-Momentum ＞100，相對強勢且動能加速<br><br>
+          <b style="color:var(--yellow)">轉弱 Weakening</b>：RS-Ratio ＞100 但 RS-Momentum ＜100，相對強勢但動能減弱<br><br>
+          <b style="color:var(--red)">落後 Lagging</b>：RS-Ratio ＜100 且 RS-Momentum ＜100，相對弱勢且持續走弱<br><br>
+          <b style="color:var(--blue)">轉強 Improving</b>：RS-Ratio ＜100 但 RS-Momentum ＞100，相對弱勢但動能回升
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    ⚠ 免費公開資料源（S&amp;P Global Market Intelligence via StockAnalysis.com）僅提供約 6 個月日線快照，基礎資料為 2026/05/06–2026/07/10 三檔對齊的 45 個交易日。此圖為簡化版 JdK 風格 RS-Ratio / RS-Momentum 計算（10 日雙重 z-score 平滑法），非官方 Bloomberg/OpenBB RRG 精確公式，僅供研究參考，非投資建議。「更新到最新收盤日」功能會在你貼上新資料後於瀏覽器本機重新計算全部歷史，並存於本機儲存空間，不會上傳到任何伺服器。
+  </footer>
+</div>
+
+<script>
+// ---------- base raw price data (fetched 2026-07-18, aligned 2026-05-06 ~ 2026-07-10) ----------
+const BASE = {
+  dates: ["2026-05-06","2026-05-07","2026-05-08","2026-05-11","2026-05-12","2026-05-13","2026-05-14","2026-05-15","2026-05-18","2026-05-19","2026-05-20","2026-05-21","2026-05-22","2026-05-26","2026-05-27","2026-05-28","2026-05-29","2026-06-01","2026-06-02","2026-06-03","2026-06-04","2026-06-05","2026-06-08","2026-06-09","2026-06-10","2026-06-11","2026-06-12","2026-06-15","2026-06-16","2026-06-17","2026-06-18","2026-06-22","2026-06-23","2026-06-24","2026-06-25","2026-06-26","2026-06-29","2026-06-30","2026-07-01","2026-07-02","2026-07-06","2026-07-07","2026-07-08","2026-07-09","2026-07-10"],
+  VTI: [360.82,359.17,361.83,362.59,361.75,363.66,366.35,361.7,361.32,359.03,363.15,364.04,365.74,368.4,368.3,370.59,371.47,372.33,373.29,370.58,372.31,362.34,363.42,362.63,357.01,363.26,365.31,371.46,369.31,364.71,368.93,367.75,362.66,362.61,362.94,362.22,367.12,370.04,369.27,368.76,371.67,369.61,368.25,371.45,372.69],
+  DBC: [30.21,30.25,30.3,31.06,31.69,31.37,31.15,31.19,31.38,31.61,30.88,30.7,30.54,30.03,29.49,29.72,29.48,29.99,30.12,30.29,29.88,29.23,29.47,29.07,29.17,28.85,28.55,28.22,27.9,27.71,27.63,27.41,27.12,26.45,26.93,26.57,26.56,26.66,26.45,26.57,27.0,27.35,27.8,27.58,27.52],
+  BND: [73.06,72.87,73.06,72.88,72.66,72.69,72.67,72.25,72.2,71.97,72.36,72.44,72.51,72.72,72.79,72.93,72.97,72.94,72.96,72.82,72.92,72.59,72.57,72.73,72.67,73.09,73.0,73.06,73.17,72.9,73.1,72.9,72.98,73.31,73.35,73.42,73.46,73.17,73.06,73.11,73.14,72.85,72.7,72.83,72.77]
+};
+const W = 10; // smoothing window
+const STORE_KEY = 'rrg_vti_dbc_bnd_manual_rows_v1';
+const NAMES = {VTI: "VTI 美國全市場股票", DBC: "DBC 商品指數", BND: "BND 美國總體債券"};
+const COLORS = {VTI: "#4aa8ff", DBC: "#e0b341", BND: "#b98cf0"};
+
+// ---------- RRG math (mirrors the python computation) ----------
+function sma(arr, w){
+  const out = new Array(arr.length).fill(null);
+  for (let i=w-1;i<arr.length;i++){
+    const win = arr.slice(i-w+1,i+1);
+    if (win.some(x=>x===null||x===undefined)) continue;
+    out[i] = win.reduce((a,b)=>a+b,0)/w;
+  }
+  return out;
+}
+function rollStd(arr, w){
+  const out = new Array(arr.length).fill(null);
+  for (let i=w-1;i<arr.length;i++){
+    const win = arr.slice(i-w+1,i+1);
+    if (win.some(x=>x===null||x===undefined)) continue;
+    const m = win.reduce((a,b)=>a+b,0)/w;
+    const variance = win.reduce((a,b)=>a+(b-m)*(b-m),0)/w;
+    out[i] = Math.sqrt(variance);
+  }
+  return out;
+}
+
+function computeRRG(dates, priceSeries){
+  const n = dates.length;
+  const tickers = Object.keys(priceSeries);
+  const norm = {};
+  tickers.forEach(k=>{
+    const arr = priceSeries[k];
+    const base = arr.find(v=>v!==null && v!==undefined);
+    norm[k] = arr.map(v => (v===null||v===undefined) ? null : v/base*100);
+  });
+  const benchmark = [];
+  for (let i=0;i<n;i++){
+    const vals = tickers.map(k=>norm[k][i]).filter(v=>v!==null && v!==undefined);
+    benchmark.push(vals.length ? vals.reduce((a,b)=>a+b,0)/vals.length : null);
+  }
+
+  const results = {};
+  tickers.forEach(k=>{
+    const prices = priceSeries[k];
+    const rs = prices.map((p,i)=> (p===null||p===undefined||benchmark[i]===null) ? null : p/benchmark[i]*100);
+    const rsSma = sma(rs, W);
+    const rsStd = rollStd(rs, W);
+    const rsRatio = rs.map((v,i)=>{
+      if (v===null || rsSma[i]===null || !rsStd[i]) return null;
+      return 100 + (v-rsSma[i])/rsStd[i];
+    });
+    const rrSma = sma(rsRatio, W);
+    const rrStd = rollStd(rsRatio, W);
+    const rsMom = rsRatio.map((v,i)=>{
+      if (v===null || rrSma[i]===null || !rrStd[i]) return null;
+      return 100 + (v-rrSma[i])/rrStd[i];
+    });
+    results[k] = {rs_ratio: rsRatio, rs_momentum: rsMom};
+  });
+
+  let start = 0;
+  for (let i=0;i<n;i++){
+    if (tickers.every(k=>results[k].rs_momentum[i]!==null)){ start = i; break; }
+  }
+  const out = {dates: dates.slice(start), series:{}};
+  tickers.forEach(k=>{
+    out.series[k] = {
+      rs_ratio: results[k].rs_ratio.slice(start),
+      rs_momentum: results[k].rs_momentum.slice(start)
+    };
+  });
+  return out;
+}
+
+function buildFullSeries(manualRows){
+  let dates = BASE.dates.slice();
+  const series = {VTI: BASE.VTI.slice(), DBC: BASE.DBC.slice(), BND: BASE.BND.slice()};
+  const byDate = {};
+  dates.forEach((d,i)=>{ byDate[d] = i; });
+
+  manualRows.forEach(row=>{
+    if (byDate.hasOwnProperty(row.date)){
+      const i = byDate[row.date];
+      ['VTI','DBC','BND'].forEach(k=>{ if (row[k]!==null) series[k][i] = row[k]; });
+    } else {
+      dates.push(row.date);
+      ['VTI','DBC','BND'].forEach(k=>{ series[k].push(row[k]); });
+      byDate[row.date] = dates.length-1;
+    }
+  });
+
+  const order = dates.map((d,i)=>i).sort((a,b)=> dates[a] < dates[b] ? -1 : dates[a] > dates[b] ? 1 : 0);
+  dates = order.map(i=>dates[i]);
+  ['VTI','DBC','BND'].forEach(k=>{ series[k] = order.map(i=>series[k][i]); });
+
+  return {dates, series};
+}
+
+function quadrant(x,y){
+  if (x>=100 && y>=100) return 'leading';
+  if (x>=100 && y<100) return 'weakening';
+  if (x<100 && y<100) return 'lagging';
+  return 'improving';
+}
+
+function render(rrg, revealN){
+  const n = rrg.dates.length;
+  if (revealN===undefined) revealN = n;
+  revealN = Math.max(1, Math.min(n, revealN));
+
+  document.getElementById('lastDateLabel').textContent = rrg.dates[n-1];
+  document.getElementById('pointCountLabel').textContent = n;
+  document.getElementById('frameDateLabel').textContent = rrg.dates[revealN-1];
+
+  // bounds always computed from FULL series so the axis doesn't jump around during playback
+  let allX = [], allY = [];
+  Object.values(rrg.series).forEach(s => {
+    s.rs_ratio.forEach(v=>{ if(v!==null) allX.push(v); });
+    s.rs_momentum.forEach(v=>{ if(v!==null) allY.push(v); });
+  });
+  const pad = 0.6;
+  const minX = Math.min(...allX, 100) - pad, maxX = Math.max(...allX, 100) + pad;
+  const minY = Math.min(...allY, 100) - pad, maxY = Math.max(...allY, 100) + pad;
+
+  const w = 640, h = 640, m = 46;
+  const sx = v => m + (v - minX) / (maxX - minX) * (w - 2*m);
+  const sy = v => h - m - (v - minY) / (maxY - minY) * (h - 2*m);
+
+  const svg = document.getElementById('rrgSvg');
+  svg.innerHTML = '';
+  const ns = "http://www.w3.org/2000/svg";
+  function el(tag, attrs){
+    const e = document.createElementNS(ns, tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    return e;
+  }
+
+  const cx = sx(100), cy = sy(100);
+  svg.appendChild(el('rect', {x:cx, y:m, width:(w-m)-cx, height:cy-m, fill:'#26d07c', 'fill-opacity':0.06}));
+  svg.appendChild(el('rect', {x:cx, y:cy, width:(w-m)-cx, height:(h-m)-cy, fill:'#e0b341', 'fill-opacity':0.06}));
+  svg.appendChild(el('rect', {x:m, y:cy, width:cx-m, height:(h-m)-cy, fill:'#f0555a', 'fill-opacity':0.06}));
+  svg.appendChild(el('rect', {x:m, y:m, width:cx-m, height:cy-m, fill:'#4aa8ff', 'fill-opacity':0.06}));
+
+  for (let gx = Math.ceil(minX); gx <= Math.floor(maxX); gx++){
+    svg.appendChild(el('line', {x1:sx(gx), y1:m, x2:sx(gx), y2:h-m, stroke:'#1a222c', 'stroke-width':1}));
+    const t = el('text', {x:sx(gx), y:h-m+16, class:'tick-label', 'text-anchor':'middle'}); t.textContent = gx.toFixed(0);
+    svg.appendChild(t);
+  }
+  for (let gy = Math.ceil(minY); gy <= Math.floor(maxY); gy++){
+    svg.appendChild(el('line', {x1:m, y1:sy(gy), x2:w-m, y2:sy(gy), stroke:'#1a222c', 'stroke-width':1}));
+    const t = el('text', {x:m-8, y:sy(gy)+3, class:'tick-label', 'text-anchor':'end'}); t.textContent = gy.toFixed(0);
+    svg.appendChild(t);
+  }
+
+  svg.appendChild(el('line', {x1:cx, y1:m, x2:cx, y2:h-m, stroke:'#3a4552', 'stroke-width':1.4}));
+  svg.appendChild(el('line', {x1:m, y1:cy, x2:w-m, y2:cy, stroke:'#3a4552', 'stroke-width':1.4}));
+  svg.appendChild(el('rect', {x:m, y:m, width:w-2*m, height:h-2*m, fill:'none', stroke:'#2a3542', 'stroke-width':1}));
+
+  svg.appendChild(el('text', {x:w/2, y:h-8, class:'axis-label', 'text-anchor':'middle'})).textContent = 'RS-Ratio →（相對強度）';
+  const yl = el('text', {x:14, y:h/2, class:'axis-label', 'text-anchor':'middle', transform:`rotate(-90 14 ${h/2})`});
+  yl.textContent = 'RS-Momentum →（相對動能）';
+  svg.appendChild(yl);
+
+  svg.appendChild(el('text', {x:w-m-6, y:m+18, class:'quad-label', 'text-anchor':'end', fill:'#26d07c'})).textContent = 'LEADING 領先';
+  svg.appendChild(el('text', {x:w-m-6, y:h-m-10, class:'quad-label', 'text-anchor':'end', fill:'#e0b341'})).textContent = 'WEAKENING 轉弱';
+  svg.appendChild(el('text', {x:m+6, y:h-m-10, class:'quad-label', fill:'#f0555a'})).textContent = 'LAGGING 落後';
+  svg.appendChild(el('text', {x:m+6, y:m+18, class:'quad-label', fill:'#4aa8ff'})).textContent = 'IMPROVING 轉強';
+
+  const legend = document.getElementById('legend');
+  const statusList = document.getElementById('statusList');
+  legend.innerHTML = ''; statusList.innerHTML = '';
+  const qLabelMap = {leading:'領先 Leading', weakening:'轉弱 Weakening', lagging:'落後 Lagging', improving:'轉強 Improving'};
+
+  Object.keys(rrg.series).forEach(ticker => {
+    const s = rrg.series[ticker];
+    const color = COLORS[ticker];
+    const validIdx = s.rs_ratio.map((v,i)=>i).filter(i=> i<revealN && s.rs_ratio[i]!==null && s.rs_momentum[i]!==null);
+    const pts = validIdx.map(i => [sx(s.rs_ratio[i]), sy(s.rs_momentum[i])]);
+
+    for (let i=1;i<pts.length;i++){
+      const op = 0.15 + 0.65 * (i/pts.length);
+      svg.appendChild(el('line', {x1:pts[i-1][0], y1:pts[i-1][1], x2:pts[i][0], y2:pts[i][1],
+        stroke:color, 'stroke-width':1.8, 'stroke-opacity':op, 'stroke-linecap':'round'}));
+    }
+    pts.forEach((p,i) => {
+      if (i===pts.length-1) return;
+      const op = 0.2 + 0.5*(i/pts.length);
+      svg.appendChild(el('circle', {cx:p[0], cy:p[1], r:2, fill:color, 'fill-opacity':op}));
+    });
+
+    if (pts.length){
+      const last = pts[pts.length-1];
+      svg.appendChild(el('circle', {cx:last[0], cy:last[1], r:8, fill:'none', stroke:color, 'stroke-width':1.4, 'stroke-opacity':0.4}));
+      svg.appendChild(el('circle', {cx:last[0], cy:last[1], r:5.5, fill:color, stroke:'#0a0e14', 'stroke-width':1.6}));
+      const lbl = el('text', {x:last[0]+10, y:last[1]-8, fill:color, 'font-size':12, 'font-weight':700});
+      lbl.textContent = ticker;
+      svg.appendChild(lbl);
+    }
+
+    const li = document.createElement('div'); li.className='legend-item';
+    li.innerHTML = `<span class="dot" style="background:${color}"></span>${ticker} — ${NAMES[ticker]}`;
+    legend.appendChild(li);
+
+    const lastValidIdx = validIdx[validIdx.length-1];
+    const row = document.createElement('div'); row.className='asset-row';
+    if (lastValidIdx===undefined){
+      row.innerHTML = `<span class="asset-name"><span class="dot" style="background:${color}"></span>${ticker}</span> <span class="pill-small">資料不足</span>`;
+    } else {
+      const lastX = s.rs_ratio[lastValidIdx], lastY = s.rs_momentum[lastValidIdx];
+      const q = quadrant(lastX, lastY);
+      row.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <span class="asset-name"><span class="dot" style="background:${color}"></span>${ticker}</span>
+          <span class="badge ${q}">${qLabelMap[q]}</span>
+        </div>
+        <div class="metric-row"><span>RS-Ratio</span><span>${lastX.toFixed(2)}</span></div>
+        <div class="metric-row"><span>RS-Momentum</span><span>${lastY.toFixed(2)}</span></div>
+      `;
+    }
+    statusList.appendChild(row);
+  });
+}
+
+async function loadManualRows(){
+  try{
+    const res = await window.storage.get(STORE_KEY, false);
+    return res && res.value ? JSON.parse(res.value) : [];
+  }catch(e){ return []; }
+}
+async function saveManualRows(rows){
+  try{ await window.storage.set(STORE_KEY, JSON.stringify(rows), false); }catch(e){}
+}
+
+function parseInput(text){
+  const rows = [];
+  const errors = [];
+  text.split('\n').map(l=>l.trim()).filter(l=>l.length).forEach(line=>{
+    const parts = line.split(',').map(p=>p.trim());
+    if (parts.length < 4){ errors.push(`格式錯誤：${line}`); return; }
+    const [date, vtiS, dbcS, bndS] = parts;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)){ errors.push(`日期格式需為 YYYY-MM-DD：${line}`); return; }
+    const parse = s => (s==='' || s==='?') ? null : (isNaN(parseFloat(s)) ? null : parseFloat(s));
+    rows.push({date, VTI: parse(vtiS), DBC: parse(dbcS), BND: parse(bndS)});
+  });
+  return {rows, errors};
+}
+
+let manualRows = [];
+let fullData = null;
+let fullComputedRRG = null; // full-length computed RRG (all history)
+let currentRRG = null;      // display-limited slice actually rendered
+
+function sliceRRG(rrg, count){
+  const n = rrg.dates.length;
+  if (count === 'all' || count >= n) return rrg;
+  const start = n - count;
+  const out = {dates: rrg.dates.slice(start), series:{}};
+  Object.keys(rrg.series).forEach(k=>{
+    out.series[k] = {
+      rs_ratio: rrg.series[k].rs_ratio.slice(start),
+      rs_momentum: rrg.series[k].rs_momentum.slice(start)
+    };
+  });
+  return out;
+}
+
+function applyDisplayLimit(){
+  const sel = document.getElementById('displayCountSelect').value;
+  const count = sel === 'all' ? 'all' : parseInt(sel, 10);
+  currentRRG = sliceRRG(fullComputedRRG, count);
+  const n = currentRRG.dates.length;
+  scrubber.max = n-1;
+  scrubber.value = n-1;
+  render(currentRRG, n);
+}
+
+document.getElementById('displayCountSelect').addEventListener('change', ()=>{
+  stopPlayback();
+  applyDisplayLimit();
+});
+
+// ---------- playback ----------
+let playing = false;
+let playTimer = null;
+const scrubber = document.getElementById('scrubber');
+const playBtn = document.getElementById('playBtn');
+const speedSelect = document.getElementById('speedSelect');
+
+function setFrame(idx){
+  if (!currentRRG) return;
+  const n = currentRRG.dates.length;
+  idx = Math.max(0, Math.min(n-1, idx));
+  scrubber.value = idx;
+  render(currentRRG, idx+1);
+}
+
+function stopPlayback(){
+  playing = false;
+  playBtn.textContent = '▶ 播放軌跡動畫';
+  if (playTimer){ clearInterval(playTimer); playTimer = null; }
+}
+
+function startPlayback(){
+  if (!currentRRG) return;
+  const n = currentRRG.dates.length;
+  playing = true;
+  playBtn.textContent = '⏸ 暫停';
+  let idx = parseInt(scrubber.value, 10);
+  if (idx >= n-1) idx = 0; // restart from beginning if at end
+  const speed = parseInt(speedSelect.value, 10);
+  playTimer = setInterval(()=>{
+    idx++;
+    if (idx >= n){ stopPlayback(); setFrame(n-1); return; }
+    setFrame(idx);
+  }, speed);
+}
+
+playBtn.addEventListener('click', ()=>{
+  if (playing) stopPlayback(); else startPlayback();
+});
+scrubber.addEventListener('input', ()=>{
+  stopPlayback();
+  setFrame(parseInt(scrubber.value, 10));
+});
+speedSelect.addEventListener('change', ()=>{
+  if (playing){ stopPlayback(); startPlayback(); }
+});
+
+async function refreshAll(){
+  stopPlayback();
+  fullData = buildFullSeries(manualRows);
+  document.getElementById('rawCountLabel').textContent = fullData.dates.length;
+  fullComputedRRG = computeRRG(fullData.dates, fullData.series);
+  applyDisplayLimit();
+}
+
+async function init(){
+  manualRows = await loadManualRows();
+  await refreshAll();
+}
+
+// ---------- Google Sheet (Apps Script web app) fetch ----------
+const SHEET_URL = "https://script.google.com/macros/s/AKfycbyUkhR9PH2QxT60QBy-dWNQL65IG_63_pmwZUGNJs8TeBTwKHyGGCqMtkpwA2g2AekMZw/exec";
+
+function normDate(d){
+  if (d===null || d===undefined) return null;
+  const str = String(d);
+  const m = str.match(/(\d{4})-(\d{2})-(\d{2})/);
+  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+  // try slash format MM/DD/YYYY
+  const m2 = str.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (m2) return `${m2[3]}-${m2[1].padStart(2,'0')}-${m2[2].padStart(2,'0')}`;
+  return null;
+}
+function numOrNull(v){
+  if (v===null || v===undefined || v==='') return null;
+  const n = parseFloat(v);
+  return isNaN(n) ? null : n;
+}
+
+function parseSheetResponse(json){
+  // shape A: {dates:[...], VTI:[...], DBC:[...], BND:[...]}
+  if (json && Array.isArray(json.dates) && (json.VTI || json.vti)){
+    const VTI = json.VTI || json.vti, DBC = json.DBC || json.dbc, BND = json.BND || json.bnd;
+    return json.dates.map((d,i)=>({date: normDate(d), VTI: numOrNull(VTI && VTI[i]), DBC: numOrNull(DBC && DBC[i]), BND: numOrNull(BND && BND[i])}));
+  }
+  // shape B: array of row objects
+  if (Array.isArray(json) && json.length && typeof json[0]==='object' && !Array.isArray(json[0])){
+    return json.map(row=>{
+      const dateVal = row.date ?? row.Date ?? row.DATE;
+      const findKey = (obj, name) => Object.keys(obj).find(k=>k.toLowerCase()===name.toLowerCase());
+      const vk = findKey(row,'VTI'), dk = findKey(row,'DBC'), bk = findKey(row,'BND');
+      return {date: normDate(dateVal), VTI: numOrNull(vk?row[vk]:null), DBC: numOrNull(dk?row[dk]:null), BND: numOrNull(bk?row[bk]:null)};
+    });
+  }
+  // shape C: array of arrays, first row = header
+  if (Array.isArray(json) && Array.isArray(json[0])){
+    const header = json[0].map(h=>String(h).trim().toLowerCase());
+    const iDate = header.indexOf('date'), iV = header.indexOf('vti'), iD = header.indexOf('dbc'), iB = header.indexOf('bnd');
+    if (iDate<0 || iV<0 || iD<0 || iB<0) return null;
+    return json.slice(1).map(row=>({date: normDate(row[iDate]), VTI: numOrNull(row[iV]), DBC: numOrNull(row[iD]), BND: numOrNull(row[iB])}));
+  }
+  return null;
+}
+
+document.getElementById('sheetBtn').addEventListener('click', async ()=>{
+  const msg = document.getElementById('sheetMsg');
+  msg.className = 'status-msg';
+  msg.textContent = '連線中…';
+  try{
+    const resp = await fetch(SHEET_URL, {redirect:'follow'});
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const json = await resp.json();
+    const rows = (parseSheetResponse(json) || []).filter(r=>r.date);
+    if (!rows.length) throw new Error('抓到回應但無法辨識欄位格式（需要 date/VTI/DBC/BND）');
+    rows.forEach(r=>{
+      const idx = manualRows.findIndex(m=>m.date===r.date);
+      if (idx>=0) manualRows[idx] = r; else manualRows.push(r);
+    });
+    await saveManualRows(manualRows);
+    await refreshAll();
+    msg.className = 'status-msg ok';
+    msg.textContent = `已從 Google Sheet 同步 ${rows.length} 筆，最新日：${fullData.dates[fullData.dates.length-1]}`;
+  }catch(e){
+    msg.className = 'status-msg err';
+    msg.textContent = `連線失敗：${e.message}。可能是瀏覽器沙盒封鎖跨網域請求，或 Apps Script 部署權限未設為「Anyone」。請改用下方手動貼上。`;
+  }
+});
+
+document.getElementById('applyBtn').addEventListener('click', async ()=>{
+  const text = document.getElementById('updateInput').value;
+  const {rows, errors} = parseInput(text);
+  const msg = document.getElementById('statusMsg');
+  if (errors.length){
+    msg.className = 'status-msg err';
+    msg.textContent = errors.join('；');
+    return;
+  }
+  if (!rows.length){
+    msg.className = 'status-msg err';
+    msg.textContent = '請至少輸入一筆資料';
+    return;
+  }
+  rows.forEach(r=>{
+    const idx = manualRows.findIndex(m=>m.date===r.date);
+    if (idx>=0) manualRows[idx] = r; else manualRows.push(r);
+  });
+  await saveManualRows(manualRows);
+  await refreshAll();
+  document.getElementById('updateInput').value = '';
+  msg.className = 'status-msg ok';
+  msg.textContent = `已新增 ${rows.length} 筆資料並重新計算（最新日：${fullData.dates[fullData.dates.length-1]}）`;
+});
+
+document.getElementById('clearBtn').addEventListener('click', async ()=>{
+  manualRows = [];
+  await saveManualRows(manualRows);
+  await refreshAll();
+  const msg = document.getElementById('statusMsg');
+  msg.className = 'status-msg ok';
+  msg.textContent = '已清除手動新增資料，回到基礎資料集';
+});
+
+init();
+</script>
+</body>
+</html>
