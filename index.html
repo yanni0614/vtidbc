@@ -101,6 +101,12 @@
           <option value="250">近 250 筆</option>
           <option value="all">全部</option>
         </select>
+        <select id="windowSelect">
+          <option value="5">平滑 5 日</option>
+          <option value="10" selected>平滑 10 日</option>
+          <option value="20">平滑 20 日</option>
+          <option value="30">平滑 30 日</option>
+        </select>
         <span class="frame-date" id="frameDateLabel">—</span>
       </div>
       <svg id="rrgSvg" viewBox="0 0 640 640" width="100%" style="display:block;"></svg>
@@ -161,7 +167,7 @@ const BASE = {
   DBC: [30.21,30.25,30.3,31.06,31.69,31.37,31.15,31.19,31.38,31.61,30.88,30.7,30.54,30.03,29.49,29.72,29.48,29.99,30.12,30.29,29.88,29.23,29.47,29.07,29.17,28.85,28.55,28.22,27.9,27.71,27.63,27.41,27.12,26.45,26.93,26.57,26.56,26.66,26.45,26.57,27.0,27.35,27.8,27.58,27.52],
   BND: [73.06,72.87,73.06,72.88,72.66,72.69,72.67,72.25,72.2,71.97,72.36,72.44,72.51,72.72,72.79,72.93,72.97,72.94,72.96,72.82,72.92,72.59,72.57,72.73,72.67,73.09,73.0,73.06,73.17,72.9,73.1,72.9,72.98,73.31,73.35,73.42,73.46,73.17,73.06,73.11,73.14,72.85,72.7,72.83,72.77]
 };
-const W = 10; // smoothing window
+let W = 10; // smoothing window (adjustable via UI)
 const STORE_KEY = 'rrg_vti_dbc_bnd_manual_rows_v1';
 const NAMES = {VTI: "VTI 美國全市場股票", DBC: "DBC 商品指數", BND: "BND 美國總體債券"};
 const COLORS = {VTI: "#4aa8ff", DBC: "#e0b341", BND: "#b98cf0"};
@@ -494,9 +500,19 @@ async function refreshAll(){
   stopPlayback();
   fullData = buildFullSeries(manualRows);
   document.getElementById('rawCountLabel').textContent = fullData.dates.length;
+  recomputeOnly();
+}
+
+function recomputeOnly(){
+  stopPlayback();
   fullComputedRRG = computeRRG(fullData.dates, fullData.series);
   applyDisplayLimit();
 }
+
+document.getElementById('windowSelect').addEventListener('change', (e)=>{
+  W = parseInt(e.target.value, 10);
+  if (fullData) recomputeOnly();
+});
 
 async function init(){
   manualRows = await loadManualRows();
