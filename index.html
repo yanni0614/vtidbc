@@ -106,6 +106,7 @@
           <option value="10" selected>平滑 10 日</option>
           <option value="20">平滑 20 日</option>
           <option value="30">平滑 30 日</option>
+          <option value="60">平滑 60 日</option>
         </select>
         <span class="frame-date" id="frameDateLabel">—</span>
       </div>
@@ -120,10 +121,10 @@
       </div>
 
       <div class="card">
-        <h3>從 Google Sheet 更新 <span class="pill-small">自動</span></h3>
-        <div class="hint" style="margin-top:0;">會嘗試連到你的 Apps Script 網址抓最新收盤價並自動重算。若瀏覽器沙盒擋掉跨網域請求，請改用下方手動貼上。</div>
+        <h3>Google Sheet 同步 <span class="pill-small">開啟頁面自動更新</span></h3>
+        <div class="hint" style="margin-top:0;">頁面載入時會自動連線抓最新收盤價並重算。若瀏覽器沙盒擋掉跨網域請求，會顯示錯誤訊息，這時請改用下方手動貼上，或按這顆按鈕重試。</div>
         <div class="btn-row">
-          <button class="primary" id="sheetBtn">🔄 從 Google Sheet 更新</button>
+          <button class="primary" id="sheetBtn">🔄 手動重新同步</button>
         </div>
         <div class="status-msg" id="sheetMsg"></div>
       </div>
@@ -516,7 +517,8 @@ document.getElementById('windowSelect').addEventListener('change', (e)=>{
 
 async function init(){
   manualRows = await loadManualRows();
-  await refreshAll();
+  await refreshAll();       // render immediately with locally cached data
+  await syncFromSheet();    // then auto-sync latest closes from Google Sheet
 }
 
 // ---------- Google Sheet (Apps Script web app) fetch ----------
@@ -563,7 +565,7 @@ function parseSheetResponse(json){
   return null;
 }
 
-document.getElementById('sheetBtn').addEventListener('click', async ()=>{
+async function syncFromSheet(){
   const msg = document.getElementById('sheetMsg');
   msg.className = 'status-msg';
   msg.textContent = '連線中…';
@@ -580,12 +582,16 @@ document.getElementById('sheetBtn').addEventListener('click', async ()=>{
     await saveManualRows(manualRows);
     await refreshAll();
     msg.className = 'status-msg ok';
-    msg.textContent = `已從 Google Sheet 同步 ${rows.length} 筆，最新日：${fullData.dates[fullData.dates.length-1]}`;
+    msg.textContent = `已自動同步 ${rows.length} 筆，最新日：${fullData.dates[fullData.dates.length-1]}`;
+    return true;
   }catch(e){
     msg.className = 'status-msg err';
     msg.textContent = `連線失敗：${e.message}。可能是瀏覽器沙盒封鎖跨網域請求，或 Apps Script 部署權限未設為「Anyone」。請改用下方手動貼上。`;
+    return false;
   }
-});
+}
+
+document.getElementById('sheetBtn').addEventListener('click', syncFromSheet);
 
 document.getElementById('applyBtn').addEventListener('click', async ()=>{
   const text = document.getElementById('updateInput').value;
