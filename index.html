@@ -78,6 +78,13 @@
     width:56px; font-family:inherit; font-size:11.5px; background:#161d27; color:var(--text);
     border:1px solid var(--border); border-radius:6px; padding:5px 6px; text-align:center;
   }
+  .bt-controls{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:12px; }
+  .bt-label{ font-size:11px; color:var(--dim); }
+  .bt-controls input[type=date]{
+    font-family:inherit; font-size:11.5px; background:#161d27; color:var(--text);
+    border:1px solid var(--border); border-radius:6px; padding:4px 6px; color-scheme:dark;
+  }
+  button.bt-preset.active{ background:#1c3a5e; border-color:#2a5788; color:#bfe0ff; }
   .metric-tile{ min-width:110px; }
   .metric-tile .label{ font-size:10.5px; color:var(--dim); text-transform:uppercase; letter-spacing:.5px; }
   .metric-tile .value{ font-size:19px; font-weight:700; margin-top:2px; font-variant-numeric:tabular-nums; }
@@ -160,6 +167,16 @@
       <b style="color:var(--green)">領先 Leading</b> 象限的資產；若無，改持有落在
       <b style="color:var(--blue)">轉強 Improving</b> 象限的資產；若兩者都沒有，當天空手（現金部位，報酬 0）。
       每日依訊號調整權重，不考慮交易成本與稅負。基準為三檔等權重、每日再平衡的合成指數（跟計算 RS 用的基準相同）。
+    </div>
+    <div class="bt-controls">
+      <span class="bt-label">回測期間</span>
+      <button class="bt-preset" data-mode="1">近 1 年</button>
+      <button class="bt-preset" data-mode="3">近 3 年</button>
+      <button class="bt-preset" data-mode="5">近 5 年</button>
+      <button class="bt-preset" data-mode="all">全部</button>
+      <span class="bt-label" style="margin-left:8px;">自訂</span>
+      <input type="date" id="btStart"> <span class="bt-label">～</span> <input type="date" id="btEnd">
+      <span class="frame-date" id="btRangeLabel" style="min-width:0; margin-left:auto;"></span>
     </div>
     <div id="btMetrics" style="display:flex; gap:24px; flex-wrap:wrap; margin:14px 0;"></div>
     <svg id="btChart" viewBox="0 0 1000 280" width="100%" style="display:block;"></svg>
@@ -523,10 +540,10 @@ function recomputeOnly(){
 }
 
 // ---------- RRG-based rotation backtest ----------
-function runBacktest(fullData, rrg){
+function runBacktest(fullData, rrg, offsetOverride){
   const tickers = ['VTI','DBC','BND'];
   // rrg.dates is a suffix of fullData.dates; find the offset
-  const offset = fullData.dates.length - rrg.dates.length;
+  const offset = (offsetOverride !== undefined) ? offsetOverride : fullData.dates.length - rrg.dates.length;
   const n = rrg.dates.length;
   if (n < 2) return null;
 
@@ -644,10 +661,67 @@ function renderBacktest(bt){
   `;
 }
 
+let btMode = 'all'; // 'all' | '1' | '3' | '5' | 'custom'
+
 function runAndRenderBacktest(){
-  const bt = runBacktest(fullData, fullComputedRRG);
-  if (bt) renderBacktest(bt);
+  const dates = fullComputedRRG.dates;
+  const last = dates[dates.length-1];
+  const sInp = document.getElementById('btStart'), eInp = document.getElementById('btEnd');
+  sInp.min = eInp.min = dates[0];
+  sInp.max = eInp.max = last;
+
+  let startStr = dates[0], endStr = last;
+  if (btMode === 'custom'){
+    if (sInp.value) startStr = sInp.value;
+    if (eInp.value) endStr = eInp.value;
+  } else if (btMode !== 'all'){
+    const d = new Date(last + 'T00:00:00');
+    d.setFullYear(d.getFullYear() - parseInt(btMode, 10));
+    startStr = d.toISOString().slice(0,10);
+  }
+  let si = dates.findIndex(x => x >= startStr);
+  if (si < 0) si = 0;
+  let ei = dates.length - 1;
+  while (ei > 0 && dates[ei] > endStr) ei--;
+
+  document.querySelectorAll('.bt-preset').forEach(b => b.classList.toggle('active', b.dataset.mode === btMode));
+  if (btMode !== 'custom'){ sInp.value = dates[si]; eInp.value = dates[ei]; }
+
+  const metricsDiv = document.getElementById('btMetrics');
+  const label = document.getElementById('btRangeLabel');
+  if (ei - si < 20){
+    metricsDiv.innerHTML = '<div class="hint">所選期間資料不足（至少需要 20 個交易日），請放寬期間。</div>';
+    document.getElementById('btChart').innerHTML = '';
+    label.textContent = '';
+    return;
+  }
+  const sliced = { dates: dates.slice(si, ei+1), series: {} };
+  Object.keys(fullComputedRRG.series).forEach(k=>{
+    sliced.series[k] = {
+      rs_ratio: fullComputedRRG.series[k].rs_ratio.slice(si, ei+1),
+      rs_momentum: fullComputedRRG.series[k].rs_momentum.slice(si, ei+1)
+    };
+  });
+  const baseOffset = fullData.dates.length - dates.length;
+  const bt = runBacktest(fullData, sliced, baseOffset + si);
+  if (bt){
+    label.textContent = `${sliced.dates[0]} ～ ${sliced.dates[sliced.dates.length-1]}（${sliced.dates.length} 日）`;
+    renderBacktest(bt);
+  }
 }
+
+document.querySelectorAll('.bt-preset').forEach(b=>{
+  b.addEventListener('click', ()=>{
+    btMode = b.dataset.mode;
+    if (fullComputedRRG) runAndRenderBacktest();
+  });
+});
+['btStart','btEnd'].forEach(id=>{
+  document.getElementById(id).addEventListener('change', ()=>{
+    btMode = 'custom';
+    if (fullComputedRRG) runAndRenderBacktest();
+  });
+});
 
 document.getElementById('windowInput').addEventListener('change', (e)=>{
   let v = parseInt(e.target.value, 10);
