@@ -71,20 +71,26 @@
     font-family:inherit; font-size:11px; background:#161d27; color:var(--text);
     border:1px solid var(--border); border-radius:6px; padding:6px 8px;
   }
-  .playbar .numfield{ display:inline-flex; align-items:center; gap:4px; font-size:11px; color:var(--dim); }
-  .playbar input[type=number]{
-    font-family:inherit; font-size:11px; background:#161d27; color:var(--text);
-    border:1px solid var(--border); border-radius:6px; padding:6px 6px; width:58px;
-  }
   .frame-date{ font-size:11.5px; color:var(--dim); min-width:88px; text-align:right; font-variant-numeric:tabular-nums; }
   input[type=range]{ accent-color:#4aa8ff; }
+  .num-field{ font-size:11px; color:var(--dim); white-space:nowrap; display:flex; align-items:center; gap:4px; }
+  .num-field input{
+    width:56px; font-family:inherit; font-size:11.5px; background:#161d27; color:var(--text);
+    border:1px solid var(--border); border-radius:6px; padding:5px 6px; text-align:center;
+  }
+  .metric-tile{ min-width:110px; }
+  .metric-tile .label{ font-size:10.5px; color:var(--dim); text-transform:uppercase; letter-spacing:.5px; }
+  .metric-tile .value{ font-size:19px; font-weight:700; margin-top:2px; font-variant-numeric:tabular-nums; }
+  .metric-tile .value.pos{ color:var(--green); }
+  .metric-tile .value.neg{ color:var(--red); }
+  .metric-tile.strategy .value{ color:#4aa8ff; }
 </style>
 </head>
 <body>
 <div class="wrap">
   <h1>RRG 相對輪動圖 — VTI · DBC · BND</h1>
   <div class="sub">
-    比較基準：三檔資產等權重合成指數（Composite Benchmark）　·　資料頻率：日線　·　平滑窗口：<span id="winLabel">30</span> 日<br>
+    比較基準：三檔資產等權重合成指數（Composite Benchmark）　·　資料頻率：日線　·　平滑窗口：10 日<br>
     最新資料日：<b id="lastDateLabel"></b>　·　尾跡點數：<b id="pointCountLabel"></b>　·　基礎資料共 <b id="rawCountLabel"></b> 筆（含手動新增）
   </div>
 
@@ -98,8 +104,8 @@
           <option value="400" selected>中速</option>
           <option value="180">快速</option>
         </select>
-        <label class="numfield">近 <input type="number" id="displayCountInput" min="2" step="1" value="10"> 筆</label>
-        <label class="numfield">平滑 <input type="number" id="windowInput" min="2" max="250" step="1" value="30"> 日</label>
+        <label class="num-field">近 <input type="number" id="displayCountInput" min="2" step="1" value="10"> 筆</label>
+        <label class="num-field">平滑 <input type="number" id="windowInput" min="2" step="1" value="30"> 日</label>
         <span class="frame-date" id="frameDateLabel">—</span>
       </div>
       <svg id="rrgSvg" viewBox="0 0 640 640" width="100%" style="display:block;"></svg>
@@ -147,8 +153,21 @@
     </div>
   </div>
 
+  <div class="card" id="backtestCard" style="margin-top:20px;">
+    <h3>RRG 輪動策略回測 <span class="pill-small">用目前平滑窗口＋全部歷史</span></h3>
+    <div class="hint" style="margin-top:0;">
+      規則：每日用「前一天」的象限位置決定當天配置（避免用到未來資料）——優先等權重持有所有落在
+      <b style="color:var(--green)">領先 Leading</b> 象限的資產；若無，改持有落在
+      <b style="color:var(--blue)">轉強 Improving</b> 象限的資產；若兩者都沒有，當天空手（現金部位，報酬 0）。
+      每日依訊號調整權重，不考慮交易成本與稅負。基準為三檔等權重、每日再平衡的合成指數（跟計算 RS 用的基準相同）。
+    </div>
+    <div id="btMetrics" style="display:flex; gap:24px; flex-wrap:wrap; margin:14px 0;"></div>
+    <svg id="btChart" viewBox="0 0 1000 280" width="100%" style="display:block;"></svg>
+    <div class="legend" id="btLegend"></div>
+  </div>
+
   <footer>
-    ⚠ 免費公開資料源（S&amp;P Global Market Intelligence via StockAnalysis.com）僅提供約 6 個月日線快照，基礎資料為 2026/05/06–2026/07/10 三檔對齊的 45 個交易日。此圖為簡化版 JdK 風格 RS-Ratio / RS-Momentum 計算（可自訂平滑日數的雙重 z-score 平滑法），非官方 Bloomberg/OpenBB RRG 精確公式，僅供研究參考，非投資建議。「更新到最新收盤日」功能會在你貼上新資料後於瀏覽器本機重新計算全部歷史，並存於本機儲存空間，不會上傳到任何伺服器。
+    ⚠ 免費公開資料源（S&amp;P Global Market Intelligence via StockAnalysis.com）僅提供約 6 個月日線快照，基礎資料為 2026/05/06–2026/07/10 三檔對齊的 45 個交易日。此圖為簡化版 JdK 風格 RS-Ratio / RS-Momentum 計算（10 日雙重 z-score 平滑法），非官方 Bloomberg/OpenBB RRG 精確公式，僅供研究參考，非投資建議。「更新到最新收盤日」功能會在你貼上新資料後於瀏覽器本機重新計算全部歷史，並存於本機儲存空間，不會上傳到任何伺服器。
   </footer>
 </div>
 
@@ -428,8 +447,8 @@ function sliceRRG(rrg, count){
 }
 
 function applyDisplayLimit(){
-  const v = parseInt(document.getElementById('displayCountInput').value, 10);
-  const count = (Number.isFinite(v) && v >= 2) ? v : 10;
+  let count = parseInt(document.getElementById('displayCountInput').value, 10);
+  if (isNaN(count) || count < 2) count = 10;
   currentRRG = sliceRRG(fullComputedRRG, count);
   const n = currentRRG.dates.length;
   scrubber.max = n-1;
@@ -438,10 +457,6 @@ function applyDisplayLimit(){
 }
 
 document.getElementById('displayCountInput').addEventListener('change', ()=>{
-  const el = document.getElementById('displayCountInput');
-  let v = parseInt(el.value, 10);
-  if (!Number.isFinite(v) || v < 2) v = 10;
-  el.value = v;
   stopPlayback();
   applyDisplayLimit();
 });
@@ -504,15 +519,140 @@ function recomputeOnly(){
   stopPlayback();
   fullComputedRRG = computeRRG(fullData.dates, fullData.series);
   applyDisplayLimit();
+  runAndRenderBacktest();
+}
+
+// ---------- RRG-based rotation backtest ----------
+function runBacktest(fullData, rrg){
+  const tickers = ['VTI','DBC','BND'];
+  // rrg.dates is a suffix of fullData.dates; find the offset
+  const offset = fullData.dates.length - rrg.dates.length;
+  const n = rrg.dates.length;
+  if (n < 2) return null;
+
+  let stratEq = 100, benchEq = 100;
+  const stratCurve = [stratEq], benchCurve = [benchEq], dates = [rrg.dates[0]];
+  const stratRets = [];
+
+  for (let j = 1; j < n; j++){
+    const iToday = offset + j, iYest = offset + j - 1;
+    // decide weights using YESTERDAY's quadrant (index j-1 in rrg) to avoid lookahead
+    const leading = [], improving = [];
+    tickers.forEach(k=>{
+      const x = rrg.series[k].rs_ratio[j-1], y = rrg.series[k].rs_momentum[j-1];
+      if (x===null || y===null) return;
+      if (x>=100 && y>=100) leading.push(k);
+      else if (x<100 && y>=100) improving.push(k);
+    });
+    const picks = leading.length ? leading : improving;
+    const w = {}; tickers.forEach(k=>w[k]=0);
+    if (picks.length) picks.forEach(k=> w[k] = 1/picks.length);
+
+    let stratRet = 0, validBench = 0, benchRet = 0;
+    tickers.forEach(k=>{
+      const p0 = fullData.series[k][iYest], p1 = fullData.series[k][iToday];
+      if (p0===null || p1===null || p0===undefined || p1===undefined) return;
+      const r = p1/p0 - 1;
+      stratRet += w[k]*r;
+      benchRet += r/3;
+      validBench++;
+    });
+    stratEq *= (1+stratRet);
+    benchEq *= (1+benchRet);
+    stratCurve.push(stratEq);
+    benchCurve.push(benchEq);
+    dates.push(rrg.dates[j]);
+    stratRets.push(stratRet);
+  }
+
+  function metrics(curve, rets){
+    const totalRet = curve[curve.length-1]/curve[0] - 1;
+    const days = curve.length;
+    const years = days/252;
+    const cagr = Math.pow(curve[curve.length-1]/curve[0], 1/Math.max(years,1e-6)) - 1;
+    const mean = rets.reduce((a,b)=>a+b,0)/rets.length;
+    const variance = rets.reduce((a,b)=>a+(b-mean)*(b-mean),0)/rets.length;
+    const vol = Math.sqrt(variance)*Math.sqrt(252);
+    const sharpe = vol ? (mean*252)/vol : 0;
+    let peak = curve[0], maxDD = 0;
+    curve.forEach(v=>{ peak = Math.max(peak,v); maxDD = Math.min(maxDD, v/peak-1); });
+    return {totalRet, cagr, vol, sharpe, maxDD};
+  }
+  const benchRetsArr = [];
+  for (let j=1;j<benchCurve.length;j++) benchRetsArr.push(benchCurve[j]/benchCurve[j-1]-1);
+
+  return {
+    dates, stratCurve, benchCurve,
+    stratMetrics: metrics(stratCurve, stratRets),
+    benchMetrics: metrics(benchCurve, benchRetsArr)
+  };
+}
+
+function pct(x){ return (x*100).toFixed(1)+'%'; }
+
+function renderBacktest(bt){
+  const metricsDiv = document.getElementById('btMetrics');
+  const s = bt.stratMetrics, b = bt.benchMetrics;
+  function tile(label, val, cls){
+    return `<div class="metric-tile ${cls||''}"><div class="label">${label}</div><div class="value ${val>=0?'pos':'neg'}">${val}</div></div>`;
+  }
+  metricsDiv.innerHTML = `
+    <div class="metric-tile strategy"><div class="label">策略總報酬</div><div class="value">${pct(s.totalRet)}</div></div>
+    <div class="metric-tile strategy"><div class="label">策略年化 CAGR</div><div class="value">${pct(s.cagr)}</div></div>
+    <div class="metric-tile strategy"><div class="label">策略年化波動</div><div class="value">${pct(s.vol)}</div></div>
+    <div class="metric-tile strategy"><div class="label">策略 Sharpe</div><div class="value">${s.sharpe.toFixed(2)}</div></div>
+    <div class="metric-tile strategy"><div class="label">策略最大回檔</div><div class="value">${pct(s.maxDD)}</div></div>
+    <div class="metric-tile"><div class="label">基準總報酬</div><div class="value" style="color:var(--dim)">${pct(b.totalRet)}</div></div>
+    <div class="metric-tile"><div class="label">基準年化 CAGR</div><div class="value" style="color:var(--dim)">${pct(b.cagr)}</div></div>
+    <div class="metric-tile"><div class="label">基準最大回檔</div><div class="value" style="color:var(--dim)">${pct(b.maxDD)}</div></div>
+  `;
+
+  // equity curve chart
+  const svg = document.getElementById('btChart');
+  svg.innerHTML = '';
+  const ns = "http://www.w3.org/2000/svg";
+  function el(tag, attrs){ const e = document.createElementNS(ns, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; }
+  const w=1000, h=280, m={l:44,r:14,t:14,b:24};
+  const all = bt.stratCurve.concat(bt.benchCurve);
+  const minV = Math.min(...all)*0.98, maxV = Math.max(...all)*1.02;
+  const n = bt.dates.length;
+  const sx = i => m.l + i/(n-1) * (w-m.l-m.r);
+  const sy = v => h-m.b - (v-minV)/(maxV-minV) * (h-m.t-m.b);
+
+  svg.appendChild(el('rect', {x:m.l,y:m.t,width:w-m.l-m.r,height:h-m.t-m.b, fill:'none', stroke:'#2a3542'}));
+  // gridline at 100
+  if (100>=minV && 100<=maxV){
+    svg.appendChild(el('line', {x1:m.l,y1:sy(100),x2:w-m.r,y2:sy(100), stroke:'#2a3542','stroke-dasharray':'3,3'}));
+  }
+  function path(curve, color){
+    let d = '';
+    curve.forEach((v,i)=>{ d += (i===0?'M':'L') + sx(i).toFixed(1) + ',' + sy(v).toFixed(1) + ' '; });
+    svg.appendChild(el('path', {d, fill:'none', stroke:color, 'stroke-width':2}));
+  }
+  path(bt.benchCurve, '#6b7684');
+  path(bt.stratCurve, '#4aa8ff');
+  // y-axis labels
+  [minV, (minV+maxV)/2, maxV].forEach(v=>{
+    const t = el('text', {x:m.l-6, y:sy(v)+3, class:'tick-label', 'text-anchor':'end'});
+    t.textContent = v.toFixed(0);
+    svg.appendChild(t);
+  });
+
+  document.getElementById('btLegend').innerHTML = `
+    <div class="legend-item"><span class="dot" style="background:#4aa8ff"></span>RRG 輪動策略</div>
+    <div class="legend-item"><span class="dot" style="background:#6b7684"></span>三檔等權重基準（每日再平衡）</div>
+  `;
+}
+
+function runAndRenderBacktest(){
+  const bt = runBacktest(fullData, fullComputedRRG);
+  if (bt) renderBacktest(bt);
 }
 
 document.getElementById('windowInput').addEventListener('change', (e)=>{
   let v = parseInt(e.target.value, 10);
-  if (!Number.isFinite(v) || v < 2) v = 30;
-  if (v > 250) v = 250;
-  e.target.value = v;
+  if (isNaN(v) || v < 2) { v = 30; e.target.value = v; }
   W = v;
-  document.getElementById('winLabel').textContent = v;
   if (fullData) recomputeOnly();
 });
 
