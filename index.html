@@ -71,6 +71,11 @@
     font-family:inherit; font-size:11px; background:#161d27; color:var(--text);
     border:1px solid var(--border); border-radius:6px; padding:6px 8px;
   }
+  .win-wrap{ font-size:11px; color:var(--text); display:flex; align-items:center; gap:4px; white-space:nowrap; }
+  .win-wrap input{
+    font-family:inherit; font-size:11px; background:#161d27; color:var(--text);
+    border:1px solid var(--border); border-radius:6px; padding:6px 8px; width:56px; text-align:center;
+  }
   .frame-date{ font-size:11.5px; color:var(--dim); min-width:88px; text-align:right; font-variant-numeric:tabular-nums; }
   input[type=range]{ accent-color:#4aa8ff; }
   .metric-tile{ min-width:110px; }
@@ -99,21 +104,8 @@
           <option value="400" selected>中速</option>
           <option value="180">快速</option>
         </select>
-        <select id="displayCountSelect">
-          <option value="20">近 20 筆</option>
-          <option value="40">近 40 筆</option>
-          <option value="60" selected>近 60 筆</option>
-          <option value="120">近 120 筆</option>
-          <option value="250">近 250 筆</option>
-          <option value="all">全部</option>
-        </select>
-        <select id="windowSelect">
-          <option value="5">平滑 5 日</option>
-          <option value="10" selected>平滑 10 日</option>
-          <option value="20">平滑 20 日</option>
-          <option value="30">平滑 30 日</option>
-          <option value="60">平滑 60 日</option>
-        </select>
+        <label class="win-wrap">近 <input type="number" id="displayCountSelect" value="60" min="1" step="1" inputmode="numeric" placeholder="全部"> 筆</label>
+        <label class="win-wrap">平滑 <input type="number" id="windowSelect" value="10" min="2" max="250" step="1" inputmode="numeric"> 日</label>
         <span class="frame-date" id="frameDateLabel">—</span>
       </div>
       <svg id="rrgSvg" viewBox="0 0 640 640" width="100%" style="display:block;"></svg>
@@ -455,8 +447,11 @@ function sliceRRG(rrg, count){
 }
 
 function applyDisplayLimit(){
-  const sel = document.getElementById('displayCountSelect').value;
-  const count = sel === 'all' ? 'all' : parseInt(sel, 10);
+  const el = document.getElementById('displayCountSelect');
+  let v = parseInt(el.value, 10);
+  // 空白或無效 = 全部
+  const count = (Number.isFinite(v) && v >= 1) ? v : 'all';
+  if (count !== 'all') el.value = count;
   currentRRG = sliceRRG(fullComputedRRG, count);
   const n = currentRRG.dates.length;
   scrubber.max = n-1;
@@ -467,6 +462,9 @@ function applyDisplayLimit(){
 document.getElementById('displayCountSelect').addEventListener('change', ()=>{
   stopPlayback();
   applyDisplayLimit();
+});
+document.getElementById('displayCountSelect').addEventListener('keydown', (e)=>{
+  if (e.key === 'Enter') e.target.blur();
 });
 
 // ---------- playback ----------
@@ -658,8 +656,16 @@ function runAndRenderBacktest(){
 }
 
 document.getElementById('windowSelect').addEventListener('change', (e)=>{
-  W = parseInt(e.target.value, 10);
+  let v = parseInt(e.target.value, 10);
+  if (!Number.isFinite(v)) v = W;
+  v = Math.max(2, Math.min(250, v));
+  e.target.value = v;
+  if (v === W) return;
+  W = v;
   if (fullData) recomputeOnly();
+});
+document.getElementById('windowSelect').addEventListener('keydown', (e)=>{
+  if (e.key === 'Enter') e.target.blur();
 });
 
 async function init(){
